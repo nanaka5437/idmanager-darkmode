@@ -111,13 +111,14 @@ static void TestColors(int dark)
     DeleteDC(printer);
 }
 
-// ファイル選択と印刷は暗いときだけ差し替わるか。使えない値を渡し、画面を出さずに失敗させる
+// ファイル選択・印刷・フォントは暗いときだけ差し替わるか。使えない値を渡し、画面を出さずに失敗させる
 static void TestDialogs(int dark)
 {
     HMODULE comdlg = GetModuleHandleA("comdlg32.dll");
     Check("open dialog", ((FARPROC)GetOpenFileNameA != GetProcAddress(comdlg, "GetOpenFileNameA")) == dark, dark);
     Check("save dialog", ((FARPROC)GetSaveFileNameA != GetProcAddress(comdlg, "GetSaveFileNameA")) == dark, dark);
     Check("print dialog", ((FARPROC)PrintDlgA != GetProcAddress(comdlg, "PrintDlgA")) == dark, dark);
+    Check("font dialog", ((FARPROC)ChooseFontA != GetProcAddress(comdlg, "ChooseFontA")) == dark, dark);
 
     char file[MAX_PATH] = "a<b";
     OPENFILENAMEA ofn = { sizeof(ofn) };
@@ -131,6 +132,10 @@ static void TestDialogs(int dark)
     PRINTDLGA pd = { 0 };   // lStructSize が 0 なので失敗する
     ok = PrintDlgA(&pd);
     Check("print dialog result", !ok && CommDlgExtendedError() == CDERR_STRUCTSIZE, CommDlgExtendedError());
+
+    CHOOSEFONTA cf = { 0 };
+    ok = ChooseFontA(&cf);
+    Check("font dialog result", !ok && CommDlgExtendedError() == CDERR_STRUCTSIZE, CommDlgExtendedError());
 }
 
 // このプロセスから見える HKEY_CURRENT_USER を一時ファイルに差し替える。

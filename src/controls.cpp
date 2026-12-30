@@ -193,8 +193,8 @@ static bool ClassIs(HWND hwnd, const wchar_t* const* names, int count)
     return false;
 }
 
-// フォントなどの標準ダイアログは明るいままにする。
-// 確認メッセージと印刷も同じクラスだが、こちらは自分で差し替え済みなので区別できる
+// プリンターの設定画面などの標準ダイアログは明るいままにする。
+// 確認メッセージ・印刷・フォントも同じクラスだが、こちらは自分で差し替え済みなので区別できる
 static bool InStandardDialog(HDC dc)
 {
     static const wchar_t* const kDialog[] = { L"#32770" };
@@ -385,6 +385,9 @@ static void PaintComboChrome(HWND hwnd)
     if (!dc) return;
     RECT r;
     GetClientRect(hwnd, &r);
+    // 一覧を開いたままの形では、下に続く一覧を除いた入力欄だけを囲む
+    if ((GetWindowLongW(hwnd, GWL_STYLE) & CBS_DROPDOWNLIST) == CBS_SIMPLE)
+        r.bottom = info.rcItem.bottom + info.rcItem.top;
     Frame(dc, r, kBorder, kBorder);
     InflateRect(&r, -1, -1);
     COLORREF inner = HookGetSysColor(COLOR_WINDOW);
@@ -529,7 +532,7 @@ static LRESULT CALLBACK FormProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return CallOriginal(hwnd, msg, wp, lp);
 }
 
-// ---------------------------------------------------------------- 確認メッセージと印刷
+// ---------------------------------------------------------------- 確認メッセージ・印刷・フォント
 
 // 次に開くダイアログに割り当てる手続き。Windows が作るダイアログは AfterMessage で捕まえる
 static thread_local WNDPROC t_nextDialog = nullptr;
@@ -631,6 +634,46 @@ BOOL WINAPI HookPrintDlgA(LPPRINTDLGA pd)
     return r;
 }
 
+// フォントの一覧と見本は comdlg32.dll が描くので、部品の差し替えに加えて配色も差し替える。
+// ファイル選択などに影響しないよう、フォントのダイアログを開いている間だけ有効にする
+static thread_local bool t_inFontDialog = false;
+
+BOOL WINAPI HookChooseFontA(LPCHOOSEFONTA cf)
+{
+    PrepareDarkUi();
+    WNDPROC before = t_nextDialog;
+    t_nextDialog = DialogProc;
+    t_inFontDialog = true;
+    BOOL r = ChooseFontA(cf);
+    t_inFontDialog = false;
+    t_nextDialog = before;
+    return r;
+}
+
+DWORD WINAPI HookFontGetSysColor(int index)
+{
+    return t_inFontDialog ? HookGetSysColor(index) : GetSysColor(index);
+}
+
+HBRUSH WINAPI HookFontGetSysColorBrush(int index)
+{
+    return t_inFontDialog ? HookGetSysColorBrush(index) : GetSysColorBrush(index);
+}
+
+// ブラシの代わりに「システム色の番号 + 1」が渡されることがある
+int WINAPI HookFontFillRect(HDC dc, const RECT* rect, HBRUSH brush)
+{
+    ULONG_PTR value = reinterpret_cast<ULONG_PTR>(brush);
+    if (t_inFontDialog && value >= 1 && value <= COLOR_MENUBAR + 1)
+        brush = HookGetSysColorBrush(static_cast<int>(value) - 1);
+    return FillRect(dc, rect, brush);
+}
+
+BOOL WINAPI HookFontDrawEdge(HDC dc, LPRECT rect, UINT edge, UINT flags)
+{
+    return t_inFontDialog ? HookDrawEdge(dc, rect, edge, flags) : DrawEdge(dc, rect, edge, flags);
+}
+
 // ---------------------------------------------------------------- ファイル選択
 
 // VCL は必ずフック付きで呼ぶので、Windows は暗い表示に対応していない旧式のダイアログを出す。
@@ -701,11 +744,14 @@ static BOOL CALLBACK AttachDialogChild(HWND hwnd, LPARAM)
 {
     static const wchar_t* const kButton[] = { L"Button" };
     static const wchar_t* const kCombo[]  = { L"ComboBox" };
-    static const wchar_t* const kEdit[]   = { L"Edit" };
+    static const wchar_t* const kField[]  = { L"Edit", L"ComboLBox" };
     static const wchar_t* const kLabel[]  = { L"Static" };
     if (ClassIs(hwnd, kButton, 1))     AttachButton(hwnd);
     else if (ClassIs(hwnd, kCombo, 1)) AttachCombo(hwnd);
-    else if (ClassIs(hwnd, kEdit, 1))  Attach(hwnd, BorderProc);
+    else if (ClassIs(hwnd, kField, 2)) {
+        // コンボボックスの中の入力欄には枠がない
+        if (GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) Attach(hwnd, BorderProc);
+    }
     else if (ClassIs(hwnd, kLabel, 1)) {
         LONG type = GetWindowLongW(hwnd, GWL_STYLE) & SS_TYPEMASK;
         if (type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP) Attach(hwnd, LabelProc);
