@@ -1,0 +1,45 @@
+# v で始まるタグ (例: v1.0.0) を送ると、ビルドと検査をして ZIP を Releases に公開する。
+# 手動で実行したときは ZIP を作るだけで、公開はしない。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-2022
+    permissions:
+      contents: write   # Releases の作成に必要
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and test
+        shell: cmd
+        run: call .\build.cmd test
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:GITHUB_SHA.Substring(0, 7) }
+          $files = 'build/version.dll', 'build/darkmode.ini', 'README.md', 'LICENSE'
+          Compress-Archive -Path $files -DestinationPath "idmanager-darkmode-$version.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: idmanager-darkmode
+          path: idmanager-darkmode-*.zip
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "idmanager-darkmode-$env:GITHUB_REF_NAME.zip"
+          gh release create $env:GITHUB_REF_NAME $zip --verify-tag --title $env:GITHUB_REF_NAME --generate-notes

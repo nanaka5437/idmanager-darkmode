@@ -39,9 +39,10 @@ build.cmd test
 
 ## Installation
 
-1. Exit ID Manager.
-2. Copy `build\version.dll` and `build\darkmode.ini` to the folder that contains `IDM.exe`.
-3. Start `IDM.exe`.
+1. Download the ZIP file from the [Releases](https://github.com/nanaka5437/idmanager-darkmode/releases) page and extract it, or build the DLL yourself.
+2. Exit ID Manager.
+3. Copy `version.dll` and `darkmode.ini` to the folder that contains `IDM.exe`.
+4. Start `IDM.exe`.
 
 To uninstall, exit ID Manager and delete the two files.
 
@@ -78,6 +79,17 @@ The setting is read once at startup. Restart ID Manager after you edit the file 
 | `tests/dll_test.c` | Tests for forwarding, colors and settings (ID Manager is not required) |
 
 To change the colors, edit `kColors` in `src/version.cpp` and the constants at the top of `src/controls.cpp`.
+
+## Releasing
+
+Push a tag that starts with `v`:
+
+```bat
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions builds the DLL, runs the tests and publishes a ZIP file on the Releases page. Running the workflow manually only builds the ZIP file, without publishing it.
 
 ## Notes
 
