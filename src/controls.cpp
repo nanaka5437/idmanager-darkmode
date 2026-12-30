@@ -4,6 +4,7 @@
 
 #pragma comment(lib, "uxtheme.lib")
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "comdlg32.lib")
 
 // ---------------------------------------------------------------- 部品の色
 
@@ -192,7 +193,7 @@ static bool ClassIs(HWND hwnd, const wchar_t* const* names, int count)
     return false;
 }
 
-// 印刷・フォント・ファイル選択などの標準ダイアログは明るいままにする。
+// 印刷・フォントなどの標準ダイアログは明るいままにする。
 // 確認メッセージも同じクラスだが、こちらは自分で差し替え済みなので区別できる
 static bool InStandardDialog(HDC dc)
 {
@@ -536,6 +537,24 @@ int WINAPI HookMessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type)
     t_inMessageBox = before;
     return r;
 }
+
+// ---------------------------------------------------------------- ファイル選択
+
+// VCL は必ずフック付きで呼ぶので、Windows は暗い表示に対応していない旧式のダイアログを出す。
+// フックを外すと新しいダイアログに替わり、PrepareDarkUi の設定に従って Windows が暗く描く。
+// IDM.exe はフックが必要な機能 (ダイアログのイベントや独自の部品) を使っていない。
+static BOOL ShowFileDialog(decltype(&GetOpenFileNameA) show, LPOPENFILENAMEA ofn)
+{
+    if (!ofn || !(ofn->Flags & OFN_ENABLEHOOK)) return show(ofn);
+    PrepareDarkUi();
+    ofn->Flags &= ~OFN_ENABLEHOOK;
+    BOOL r = show(ofn);
+    ofn->Flags |= OFN_ENABLEHOOK;
+    return r;
+}
+
+BOOL WINAPI HookGetOpenFileNameA(LPOPENFILENAMEA ofn) { return ShowFileDialog(GetOpenFileNameA, ofn); }
+BOOL WINAPI HookGetSaveFileNameA(LPOPENFILENAMEA ofn) { return ShowFileDialog(GetSaveFileNameA, ofn); }
 
 // ---------------------------------------------------------------- 準備と割り当て
 
