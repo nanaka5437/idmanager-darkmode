@@ -2,6 +2,7 @@
 #pragma once
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commdlg.h>
 
 // version.cpp が提供する配色 (COLOR_xxx で指定)
 DWORD  WINAPI HookGetSysColor(int index);
@@ -15,6 +16,8 @@ void AttachDarkUi(HWND hwnd);
 BOOL WINAPI HookDrawEdge(HDC dc, LPRECT rect, UINT edge, UINT flags);
 BOOL WINAPI HookDrawFrameControl(HDC dc, LPRECT rect, UINT type, UINT state);
 int  WINAPI HookMessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type);
+BOOL WINAPI HookGetOpenFileNameA(LPOPENFILENAMEA ofn);
+BOOL WINAPI HookGetSaveFileNameA(LPOPENFILENAMEA ofn);
 
 // icons.cpp: アイコン一覧の読み込み (ImageList_Read) の差し替え
 struct IStream;
