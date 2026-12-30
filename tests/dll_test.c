@@ -25,14 +25,16 @@ typedef struct {
 #define MODE(value) "[DarkMode]\r\nMode=" value "\r\n"
 
 static const Case kCases[] = {
-    { "no darkmode.ini",                NULL,            1, 1 },
+    { "no darkmode.ini, Windows is dark",  NULL,         0, 1 },
+    { "no darkmode.ini, Windows is light", NULL,         1, 0 },
     { "Mode=dark",                      MODE("dark"),    1, 1 },
     { "Mode=light",                     MODE("light"),   0, 0 },
     { "Mode=LIGHT",                     MODE("LIGHT"),   0, 0 },
     { "Mode=system, Windows is dark",   MODE("system"),  0, 1 },
     { "Mode=system, Windows is light",  MODE("system"),  1, 0 },
     { "Mode=system, Windows has no value", MODE("system"), -1, 0 },
-    { "Mode=unknown",                   MODE("unknown"), 1, 1 },
+    { "Mode=unknown, Windows is dark",  MODE("unknown"), 0, 1 },
+    { "Mode=unknown, Windows is light", MODE("unknown"), 1, 0 },
     { "UTF-8 BOM before a comment", "\xEF\xBB\xBF; comment\r\n" MODE("light"), 0, 0 },
 };
 

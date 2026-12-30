@@ -58,9 +58,9 @@ Mode=system
 
 | `Mode` | Appearance |
 |---|---|
-| `dark` | Always dark. Also used when the file is missing or the value is not recognized. |
+| `system` | Follows the Windows app mode (Settings > Personalization > Colors). Also used when the file is missing or the value is not recognized. |
+| `dark` | Always dark. |
 | `light` | Always light. The DLL changes nothing, so you see the original look. |
-| `system` | Follows the Windows app mode (Settings > Personalization > Colors). |
 
 The setting is read once at startup. Restart ID Manager after you edit the file or, with `system`, after you change the Windows app mode.
 

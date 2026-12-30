@@ -1,8 +1,9 @@
 // darkmode.ini の [DarkMode] Mode を読む
 //
-//   dark   : 常に暗くする (ファイルがないときや、値が正しくないときも同じ)
+//   dark   : 常に暗くする
 //   light  : 何も差し替えず、元の表示のままにする
 //   system : Windows の「アプリ モード」に合わせる
+//            (ファイルがないときや、値が正しくないときも同じ)
 
 #include "settings.h"
 #include <wchar.h>
@@ -21,20 +22,25 @@ static bool WindowsUsesDarkApps()
     return status == ERROR_SUCCESS && light == 0;
 }
 
-bool UseDarkMode(HINSTANCE self)
+static bool GetIniPath(HINSTANCE self, wchar_t (&path)[MAX_PATH])
 {
-    wchar_t path[MAX_PATH];
     DWORD length = GetModuleFileNameW(self, path, ARRAYSIZE(path));
-    if (!length || length >= ARRAYSIZE(path)) return true;
+    if (!length || length >= ARRAYSIZE(path)) return false;
 
     wchar_t* slash = wcsrchr(path, L'\\');
     wchar_t* name  = slash ? slash + 1 : path;
-    if (name + ARRAYSIZE(kFileName) > path + ARRAYSIZE(path)) return true;
+    if (name + ARRAYSIZE(kFileName) > path + ARRAYSIZE(path)) return false;
     lstrcpyW(name, kFileName);
-
-    wchar_t mode[16];
-    GetPrivateProfileStringW(L"DarkMode", L"Mode", L"dark", mode, ARRAYSIZE(mode), path);
-    if (lstrcmpiW(mode, L"light") == 0)  return false;
-    if (lstrcmpiW(mode, L"system") == 0) return WindowsUsesDarkApps();
     return true;
+}
+
+bool UseDarkMode(HINSTANCE self)
+{
+    wchar_t path[MAX_PATH], mode[16] = L"";
+    if (GetIniPath(self, path))
+        GetPrivateProfileStringW(L"DarkMode", L"Mode", L"", mode, ARRAYSIZE(mode), path);
+
+    if (lstrcmpiW(mode, L"dark") == 0)  return true;
+    if (lstrcmpiW(mode, L"light") == 0) return false;
+    return WindowsUsesDarkApps();
 }
