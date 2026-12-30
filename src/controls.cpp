@@ -193,8 +193,8 @@ static bool ClassIs(HWND hwnd, const wchar_t* const* names, int count)
     return false;
 }
 
-// 印刷・フォントなどの標準ダイアログは明るいままにする。
-// 確認メッセージも同じクラスだが、こちらは自分で差し替え済みなので区別できる
+// フォントなどの標準ダイアログは明るいままにする。
+// 確認メッセージと印刷も同じクラスだが、こちらは自分で差し替え済みなので区別できる
 static bool InStandardDialog(HDC dc)
 {
     static const wchar_t* const kDialog[] = { L"#32770" };
@@ -210,11 +210,44 @@ static void RepaintNow(HWND hwnd)
 
 // ---------------------------------------------------------------- ボタン類
 
+// Alt キーを押すまではアクセスキーの下線を出さない
+static UINT PrefixFlags(HWND hwnd)
+{
+    return (SendMessageW(hwnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL) ? DT_HIDEPREFIX : 0;
+}
+
+// 見出し付きの枠。中にある部品を消さないよう、内側は塗らない
+static void PaintGroupBox(HWND hwnd, HDC dc)
+{
+    RECT frame, label = {};
+    GetClientRect(hwnd, &frame);
+    wchar_t text[128];
+    int len = GetWindowTextW(hwnd, text, ARRAYSIZE(text));
+    HFONT font = reinterpret_cast<HFONT>(SendMessageW(hwnd, WM_GETFONT, 0, 0));
+    HGDIOBJ oldFont = SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
+    DrawTextW(dc, len ? text : L" ", -1, &label, DT_CALCRECT | DT_SINGLELINE);
+    OffsetRect(&label, 9, 0);
+
+    frame.top += label.bottom / 2;
+    Frame(dc, frame, kEdgeLight, kEdgeLight);
+    if (len) {
+        Fill(dc, { label.left - 2, label.top, label.right + 2, label.bottom }, HookGetSysColor(COLOR_BTNFACE));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, IsWindowEnabled(hwnd) ? kText : kTextOff);
+        DrawTextW(dc, text, len, &label, DT_SINGLELINE | PrefixFlags(hwnd));
+    }
+    SelectObject(dc, oldFont);
+}
+
 static void PaintButton(HWND hwnd, HDC target)
 {
     RECT rc;
     GetClientRect(hwnd, &rc);
     if (IsRectEmpty(&rc)) return;
+    if ((GetWindowLongW(hwnd, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX) {
+        PaintGroupBox(hwnd, target);
+        return;
+    }
 
     HDC     dc  = CreateCompatibleDC(target);
     HBITMAP bmp = CreateCompatibleBitmap(target, rc.right, rc.bottom);
@@ -496,19 +529,34 @@ static LRESULT CALLBACK FormProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return CallOriginal(hwnd, msg, wp, lp);
 }
 
-// ---------------------------------------------------------------- 確認メッセージ
+// ---------------------------------------------------------------- 確認メッセージと印刷
 
-static thread_local bool t_inMessageBox = false;
+// 次に開くダイアログに割り当てる手続き。Windows が作るダイアログは AfterMessage で捕まえる
+static thread_local WNDPROC t_nextDialog = nullptr;
+
+static LRESULT DialogColors(WPARAM dc, int background)
+{
+    SetTextColor(reinterpret_cast<HDC>(dc), kText);
+    SetBkColor(reinterpret_cast<HDC>(dc), HookGetSysColor(background));
+    return reinterpret_cast<LRESULT>(HookGetSysColorBrush(background));
+}
+
+static LRESULT CALLBACK DialogProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_CTLCOLORDLG: case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN:
+        return DialogColors(wp, COLOR_BTNFACE);
+    case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX:
+        return DialogColors(wp, COLOR_WINDOW);
+    case WM_NCDESTROY:
+        return Detach(hwnd, wp, lp);
+    }
+    return CallOriginal(hwnd, msg, wp, lp);
+}
 
 static LRESULT CALLBACK MessageBoxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
-    case WM_CTLCOLORDLG: case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: {
-        HDC dc = reinterpret_cast<HDC>(wp);
-        SetTextColor(dc, kText);
-        SetBkColor(dc, HookGetSysColor(COLOR_BTNFACE));
-        return reinterpret_cast<LRESULT>(HookGetSysColorBrush(COLOR_BTNFACE));
-    }
     case WM_ERASEBKGND: {
         RECT r;
         GetClientRect(hwnd, &r);
@@ -522,6 +570,40 @@ static LRESULT CALLBACK MessageBoxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         EndPaint(hwnd, &ps);
         return 0;
     }
+    }
+    return DialogProc(hwnd, msg, wp, lp);
+}
+
+// 無効なラベルは Windows が明るい縁取りを付けて読みにくいので、自分で描く
+static LRESULT CALLBACK LabelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_PAINT: {
+        if (IsWindowEnabled(hwnd)) break;
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        Fill(dc, rc, HookGetSysColor(COLOR_BTNFACE));
+        wchar_t text[256];
+        int  len   = GetWindowTextW(hwnd, text, ARRAYSIZE(text));
+        LONG style = GetWindowLongW(hwnd, GWL_STYLE), type = style & SS_TYPEMASK;
+        UINT align = type == SS_CENTER ? DT_CENTER : type == SS_RIGHT ? DT_RIGHT : DT_LEFT;
+        HFONT font = reinterpret_cast<HFONT>(SendMessageW(hwnd, WM_GETFONT, 0, 0));
+        HGDIOBJ oldFont = SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, kTextOff);
+        DrawTextW(dc, text, len, &rc, align | (type == SS_LEFTNOWORDWRAP ? 0 : DT_WORDBREAK) |
+                  ((style & SS_NOPREFIX) ? DT_NOPREFIX : PrefixFlags(hwnd)));
+        SelectObject(dc, oldFont);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_ENABLE: case WM_UPDATEUISTATE: {
+        LRESULT r = CallOriginal(hwnd, msg, wp, lp);
+        InvalidateRect(hwnd, nullptr, TRUE);
+        return r;
+    }
     case WM_NCDESTROY:
         return Detach(hwnd, wp, lp);
     }
@@ -531,10 +613,21 @@ static LRESULT CALLBACK MessageBoxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
 int WINAPI HookMessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type)
 {
     PrepareDarkUi();
-    bool before = t_inMessageBox;
-    t_inMessageBox = true;
+    WNDPROC before = t_nextDialog;
+    t_nextDialog = MessageBoxProc;
     int r = MessageBoxA(owner, text, caption, type);
-    t_inMessageBox = before;
+    t_nextDialog = before;
+    return r;
+}
+
+// 印刷はフックを外しても旧式のダイアログのままなので、部品ごとに暗くする
+BOOL WINAPI HookPrintDlgA(LPPRINTDLGA pd)
+{
+    PrepareDarkUi();
+    WNDPROC before = t_nextDialog;
+    t_nextDialog = DialogProc;
+    BOOL r = PrintDlgA(pd);
+    t_nextDialog = before;
     return r;
 }
 
@@ -579,7 +672,7 @@ static void DarkScrollBars(HWND hwnd)
 static void AttachButton(HWND hwnd)
 {
     UINT kind = GetWindowLongW(hwnd, GWL_STYLE) & BS_TYPEMASK;
-    if (kind <= BS_AUTO3STATE || kind == BS_AUTORADIOBUTTON)
+    if (kind <= BS_AUTO3STATE || kind == BS_AUTORADIOBUTTON || kind == BS_GROUPBOX)
         Attach(hwnd, ButtonProc);
 }
 
@@ -597,10 +690,26 @@ static LRESULT CALLBACK BeforeMessage(int code, WPARAM wParam, LPARAM lParam)
     return CallNextHookEx(nullptr, code, wParam, lParam);
 }
 
-static BOOL CALLBACK AttachMessageBoxChild(HWND hwnd, LPARAM)
+static void AttachCombo(HWND hwnd)
+{
+    COMBOBOXINFO info = { sizeof(info) };
+    if (GetComboBoxInfo(hwnd, &info) && info.hwndList) DarkScrollBars(info.hwndList);
+    Attach(hwnd, ComboProc);
+}
+
+static BOOL CALLBACK AttachDialogChild(HWND hwnd, LPARAM)
 {
     static const wchar_t* const kButton[] = { L"Button" };
-    if (ClassIs(hwnd, kButton, 1)) AttachButton(hwnd);
+    static const wchar_t* const kCombo[]  = { L"ComboBox" };
+    static const wchar_t* const kEdit[]   = { L"Edit" };
+    static const wchar_t* const kLabel[]  = { L"Static" };
+    if (ClassIs(hwnd, kButton, 1))     AttachButton(hwnd);
+    else if (ClassIs(hwnd, kCombo, 1)) AttachCombo(hwnd);
+    else if (ClassIs(hwnd, kEdit, 1))  Attach(hwnd, BorderProc);
+    else if (ClassIs(hwnd, kLabel, 1)) {
+        LONG type = GetWindowLongW(hwnd, GWL_STYLE) & SS_TYPEMASK;
+        if (type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP) Attach(hwnd, LabelProc);
+    }
     return TRUE;
 }
 
@@ -620,11 +729,11 @@ static LRESULT CALLBACK AfterMessage(int code, WPARAM wParam, LPARAM lParam)
                 if (dc) PaintPopupFrame(m->hwnd, dc);
                 if (dc && m->message == WM_NCPAINT) ReleaseDC(m->hwnd, dc);
             }
-        } else if (m->message == WM_INITDIALOG && t_inMessageBox) {
-            t_inMessageBox = false;
+        } else if (m->message == WM_INITDIALOG && t_nextDialog) {
             DarkTitleBar(m->hwnd);
-            Attach(m->hwnd, MessageBoxProc);
-            EnumChildWindows(m->hwnd, AttachMessageBoxChild, 0);
+            Attach(m->hwnd, t_nextDialog);
+            t_nextDialog = nullptr;
+            EnumChildWindows(m->hwnd, AttachDialogChild, 0);
         }
     }
     return CallNextHookEx(nullptr, code, wParam, lParam);
@@ -666,12 +775,7 @@ void AttachDarkUi(HWND hwnd)
         return;
     }
     if (ClassIs(hwnd, kButtons, ARRAYSIZE(kButtons))) { AttachButton(hwnd); return; }
-    if (ClassIs(hwnd, kCombos, ARRAYSIZE(kCombos))) {
-        COMBOBOXINFO info = { sizeof(info) };
-        if (GetComboBoxInfo(hwnd, &info) && info.hwndList) DarkScrollBars(info.hwndList);
-        Attach(hwnd, ComboProc);
-        return;
-    }
+    if (ClassIs(hwnd, kCombos, ARRAYSIZE(kCombos))) { AttachCombo(hwnd); return; }
     if (ClassIs(hwnd, kScroll, ARRAYSIZE(kScroll))) DarkScrollBars(hwnd);
     if ((ex & WS_EX_CLIENTEDGE) || (style & WS_BORDER))
         Attach(hwnd, BorderProc);

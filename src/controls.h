@@ -18,6 +18,7 @@ BOOL WINAPI HookDrawFrameControl(HDC dc, LPRECT rect, UINT type, UINT state);
 int  WINAPI HookMessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type);
 BOOL WINAPI HookGetOpenFileNameA(LPOPENFILENAMEA ofn);
 BOOL WINAPI HookGetSaveFileNameA(LPOPENFILENAMEA ofn);
+BOOL WINAPI HookPrintDlgA(LPPRINTDLGA pd);
 
 // icons.cpp: アイコン一覧の読み込み (ImageList_Read) の差し替え
 struct IStream;
