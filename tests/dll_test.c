@@ -13,6 +13,7 @@
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "version.lib")
 
 typedef struct {
@@ -110,6 +111,23 @@ static void TestColors(int dark)
     DeleteDC(printer);
 }
 
+// ファイル選択は暗いときだけ差し替わるか。使えないファイル名を渡し、画面を出さずに失敗させる
+static void TestFileDialogs(int dark)
+{
+    HMODULE comdlg = GetModuleHandleA("comdlg32.dll");
+    Check("open dialog", ((FARPROC)GetOpenFileNameA != GetProcAddress(comdlg, "GetOpenFileNameA")) == dark, dark);
+    Check("save dialog", ((FARPROC)GetSaveFileNameA != GetProcAddress(comdlg, "GetSaveFileNameA")) == dark, dark);
+
+    char file[MAX_PATH] = "a<b";
+    OPENFILENAMEA ofn = { sizeof(ofn) };
+    ofn.lpstrFile = file;
+    ofn.nMaxFile  = ARRAYSIZE(file);
+    ofn.Flags     = OFN_EXPLORER | OFN_ENABLEHOOK;
+    BOOL ok = GetOpenFileNameA(&ofn);
+    Check("open dialog result", !ok && CommDlgExtendedError() == FNERR_INVALIDFILENAME, CommDlgExtendedError());
+    Check("open dialog flags", (ofn.Flags & OFN_ENABLEHOOK) != 0, ofn.Flags);
+}
+
 // このプロセスから見える HKEY_CURRENT_USER を一時ファイルに差し替える。
 // 実際の Windows の設定は読みも書きもしない。
 static HKEY FakeWindowsTheme(const char* file, int lightApps)
@@ -142,6 +160,7 @@ static int RunCase(const char* folder, int index)
     if (proxy) {
         TestForwarding(proxy);
         TestColors(c->dark);
+        TestFileDialogs(c->dark);
     }
     printf("%s %s -> %s (%d checks)\n", g_failures ? "FAIL" : "OK  ", c->name, c->dark ? "dark" : "light", g_checks);
     return g_failures != 0;

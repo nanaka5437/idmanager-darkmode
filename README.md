@@ -19,9 +19,10 @@ Put `version.dll` in the same folder as `IDM.exe` and start the program as usual
 - Buttons, check boxes, radio buttons, combo boxes and scroll bars
 - The menu bar, menus and the tray menu
 - Message boxes
+- The Open and Save dialogs (Windows shows its current dialog instead of the old-style one, which has no dark mode)
 - The lettering on icons that would be unreadable on a dark background (ACC, PASS, ITEM1, ITEM2, A/Z and FTP)
 
-Standard Windows dialogs such as Open, Font and Print stay light. Printed text keeps its original colors.
+Other standard Windows dialogs such as Font and Print stay light. Printed text keeps its original colors.
 
 ## Building
 
@@ -74,9 +75,9 @@ The setting is read once at startup. Restart ID Manager after you edit the file 
 | `src/version.cpp` | Color table, function replacement, forwarding to the real `version.dll` |
 | `src/version.def` | The 17 forwarded exports |
 | `src/settings.cpp` | Reads `darkmode.ini` and the Windows app mode |
-| `src/controls.cpp` | Drawing of buttons, menus, borders and other parts that Windows normally draws |
+| `src/controls.cpp` | Drawing of buttons, menus, borders and other parts that Windows normally draws, and the switch to the current file dialog |
 | `src/icons.cpp` | Recoloring of the icon lettering |
-| `tests/dll_test.c` | Tests for forwarding, colors and settings (ID Manager is not required) |
+| `tests/dll_test.c` | Tests for forwarding, colors, file dialogs and settings (ID Manager is not required) |
 
 To change the colors, edit `kColors` in `src/version.cpp` and the constants at the top of `src/controls.cpp`.
 
