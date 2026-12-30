@@ -1,0 +1,15 @@
+# build.cmd の出力
+build/
+
+# エディター
+.vs/
+.vscode/
+*.user
+
+# ID Manager 本体と個人データ (絶対に公開しない)
+*.exe
+*.dll
+*.idm
+*.idm.bak
+IDM.ini
+IDM_Language_*.xml
