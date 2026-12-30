@@ -111,12 +111,13 @@ static void TestColors(int dark)
     DeleteDC(printer);
 }
 
-// ファイル選択は暗いときだけ差し替わるか。使えないファイル名を渡し、画面を出さずに失敗させる
-static void TestFileDialogs(int dark)
+// ファイル選択と印刷は暗いときだけ差し替わるか。使えない値を渡し、画面を出さずに失敗させる
+static void TestDialogs(int dark)
 {
     HMODULE comdlg = GetModuleHandleA("comdlg32.dll");
     Check("open dialog", ((FARPROC)GetOpenFileNameA != GetProcAddress(comdlg, "GetOpenFileNameA")) == dark, dark);
     Check("save dialog", ((FARPROC)GetSaveFileNameA != GetProcAddress(comdlg, "GetSaveFileNameA")) == dark, dark);
+    Check("print dialog", ((FARPROC)PrintDlgA != GetProcAddress(comdlg, "PrintDlgA")) == dark, dark);
 
     char file[MAX_PATH] = "a<b";
     OPENFILENAMEA ofn = { sizeof(ofn) };
@@ -126,6 +127,10 @@ static void TestFileDialogs(int dark)
     BOOL ok = GetOpenFileNameA(&ofn);
     Check("open dialog result", !ok && CommDlgExtendedError() == FNERR_INVALIDFILENAME, CommDlgExtendedError());
     Check("open dialog flags", (ofn.Flags & OFN_ENABLEHOOK) != 0, ofn.Flags);
+
+    PRINTDLGA pd = { 0 };   // lStructSize が 0 なので失敗する
+    ok = PrintDlgA(&pd);
+    Check("print dialog result", !ok && CommDlgExtendedError() == CDERR_STRUCTSIZE, CommDlgExtendedError());
 }
 
 // このプロセスから見える HKEY_CURRENT_USER を一時ファイルに差し替える。
@@ -160,7 +165,7 @@ static int RunCase(const char* folder, int index)
     if (proxy) {
         TestForwarding(proxy);
         TestColors(c->dark);
-        TestFileDialogs(c->dark);
+        TestDialogs(c->dark);
     }
     printf("%s %s -> %s (%d checks)\n", g_failures ? "FAIL" : "OK  ", c->name, c->dark ? "dark" : "light", g_checks);
     return g_failures != 0;

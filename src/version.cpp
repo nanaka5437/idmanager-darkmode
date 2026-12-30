@@ -153,6 +153,7 @@ static void InstallHooks()
     PatchImport(exe,    "user32.dll", "MessageBoxA",      reinterpret_cast<void*>(HookMessageBoxA));
     PatchImport(exe,    "comdlg32.dll", "GetOpenFileNameA", reinterpret_cast<void*>(HookGetOpenFileNameA));
     PatchImport(exe,    "comdlg32.dll", "GetSaveFileNameA", reinterpret_cast<void*>(HookGetSaveFileNameA));
+    PatchImport(exe,    "comdlg32.dll", "PrintDlgA",      reinterpret_cast<void*>(HookPrintDlgA));
     PatchImport(exe,    "comctl32.dll", "ImageList_Read", reinterpret_cast<void*>(HookImageListRead));
     PatchImport(comctl, "user32.dll", "DrawEdge",        reinterpret_cast<void*>(HookDrawEdge));
     PatchImport(comctl, "user32.dll", "DrawFrameControl", reinterpret_cast<void*>(HookDrawFrameControl));
