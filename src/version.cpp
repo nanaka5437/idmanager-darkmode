@@ -6,7 +6,7 @@
 //   3. 背景に沈む文字アイコンを明るくする (icons.cpp)
 // 明るい表示にする設定 (settings.cpp) のときは、どれも行わず転送だけをする。
 //
-// 差し替えは IDM.exe と comctl32.dll のインポートテーブルだけに限定する。
+// 差し替えは IDM.exe と comctl32.dll、comdlg32.dll のインポートテーブルだけに限定する。
 // 本物の version.dll と darkmode.ini、Windows の配色設定を読む以外、
 // ファイル・レジストリ・ネットワークは使わない。書き込みはしない。
 
@@ -145,6 +145,7 @@ static void InstallHooks()
 
     HMODULE exe    = GetModuleHandleW(nullptr);
     HMODULE comctl = GetModuleHandleW(L"comctl32.dll");
+    HMODULE comdlg = GetModuleHandleW(L"comdlg32.dll");
     PatchImport(exe,    "user32.dll", "GetSysColor",      reinterpret_cast<void*>(HookGetSysColor));
     PatchImport(exe,    "user32.dll", "CreateWindowExA",  reinterpret_cast<void*>(HookCreateWindowExA));
     PatchImport(exe,    "gdi32.dll",  "SetTextColor",     reinterpret_cast<void*>(HookSetTextColor));
@@ -154,11 +155,16 @@ static void InstallHooks()
     PatchImport(exe,    "comdlg32.dll", "GetOpenFileNameA", reinterpret_cast<void*>(HookGetOpenFileNameA));
     PatchImport(exe,    "comdlg32.dll", "GetSaveFileNameA", reinterpret_cast<void*>(HookGetSaveFileNameA));
     PatchImport(exe,    "comdlg32.dll", "PrintDlgA",      reinterpret_cast<void*>(HookPrintDlgA));
+    PatchImport(exe,    "comdlg32.dll", "ChooseFontA",    reinterpret_cast<void*>(HookChooseFontA));
     PatchImport(exe,    "comctl32.dll", "ImageList_Read", reinterpret_cast<void*>(HookImageListRead));
     PatchImport(comctl, "user32.dll", "DrawEdge",        reinterpret_cast<void*>(HookDrawEdge));
     PatchImport(comctl, "user32.dll", "DrawFrameControl", reinterpret_cast<void*>(HookDrawFrameControl));
     PatchImport(comctl, "user32.dll", "GetSysColor",      reinterpret_cast<void*>(HookGetSysColor));
     PatchImport(comctl, "user32.dll", "GetSysColorBrush", reinterpret_cast<void*>(HookGetSysColorBrush));
+    PatchImport(comdlg, "user32.dll", "GetSysColor",      reinterpret_cast<void*>(HookFontGetSysColor));
+    PatchImport(comdlg, "user32.dll", "GetSysColorBrush", reinterpret_cast<void*>(HookFontGetSysColorBrush));
+    PatchImport(comdlg, "user32.dll", "FillRect",         reinterpret_cast<void*>(HookFontFillRect));
+    PatchImport(comdlg, "user32.dll", "DrawEdge",         reinterpret_cast<void*>(HookFontDrawEdge));
 }
 
 // ---------------------------------------------------------------- 本物の version.dll への転送

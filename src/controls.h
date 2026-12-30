@@ -19,6 +19,13 @@ int  WINAPI HookMessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type);
 BOOL WINAPI HookGetOpenFileNameA(LPOPENFILENAMEA ofn);
 BOOL WINAPI HookGetSaveFileNameA(LPOPENFILENAMEA ofn);
 BOOL WINAPI HookPrintDlgA(LPPRINTDLGA pd);
+BOOL WINAPI HookChooseFontA(LPCHOOSEFONTA cf);
+
+// comdlg32.dll 用。フォントのダイアログを開いている間だけ暗い配色を返す
+DWORD  WINAPI HookFontGetSysColor(int index);
+HBRUSH WINAPI HookFontGetSysColorBrush(int index);
+int    WINAPI HookFontFillRect(HDC dc, const RECT* rect, HBRUSH brush);
+BOOL   WINAPI HookFontDrawEdge(HDC dc, LPRECT rect, UINT edge, UINT flags);
 
 // icons.cpp: アイコン一覧の読み込み (ImageList_Read) の差し替え
 struct IStream;

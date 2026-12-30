@@ -20,10 +20,10 @@ Put `version.dll` in the same folder as `IDM.exe` and start the program as usual
 - The menu bar, menus and the tray menu
 - Message boxes
 - The Open and Save dialogs (Windows shows its current dialog instead of the old-style one, which has no dark mode)
-- The Print dialog
+- The Print and Font dialogs
 - The lettering on icons that would be unreadable on a dark background (ACC, PASS, ITEM1, ITEM2, A/Z and FTP)
 
-The Font dialog and the Properties window of the printer stay light. Printed text keeps its original colors.
+The Properties window of the printer stays light. Printed text keeps its original colors.
 
 ## Building
 
@@ -69,14 +69,14 @@ The setting is read once at startup. Restart ID Manager after you edit the file 
 
 ## How it works
 
-`IDM.exe` loads `VERSION.DLL` at startup, and Windows picks the copy in the program's own folder first. This DLL forwards every call to the real system `version.dll` and, in dark mode, replaces a few drawing functions. It does so only in memory, in the import tables of `IDM.exe` and `comctl32.dll`.
+`IDM.exe` loads `VERSION.DLL` at startup, and Windows picks the copy in the program's own folder first. This DLL forwards every call to the real system `version.dll` and, in dark mode, replaces a few drawing functions. It does so only in memory, in the import tables of `IDM.exe`, `comctl32.dll` and `comdlg32.dll`.
 
 | File | Purpose |
 |---|---|
 | `src/version.cpp` | Color table, function replacement, forwarding to the real `version.dll` |
 | `src/version.def` | The 17 forwarded exports |
 | `src/settings.cpp` | Reads `darkmode.ini` and the Windows app mode |
-| `src/controls.cpp` | Drawing of buttons, menus, borders and other parts that Windows normally draws, the switch to the current file dialog and the Print dialog |
+| `src/controls.cpp` | Drawing of buttons, menus, borders and other parts that Windows normally draws, the switch to the current file dialog, and the Print and Font dialogs |
 | `src/icons.cpp` | Recoloring of the icon lettering |
 | `tests/dll_test.c` | Tests for forwarding, colors, dialogs and settings (ID Manager is not required) |
 
